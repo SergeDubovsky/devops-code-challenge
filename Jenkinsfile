@@ -1,5 +1,7 @@
 pipeline {
-    agent any  // Use any available agent instead of requiring 'docker' label
+    agent {
+        label 'linux docker'  // Use EC2 agents with both 'linux' and 'docker' labels
+    }
     
     // Define all parameters directly in the Jenkinsfile
     parameters {
