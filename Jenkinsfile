@@ -1,14 +1,24 @@
 pipeline {
-    agent {
-        label 'docker'
+    agent any  // Use any available agent instead of requiring 'docker' label
+    
+    // Define all parameters directly in the Jenkinsfile
+    parameters {
+        string(name: 'BACKEND_REPO_URL', defaultValue: '', description: 'ECR URL for backend repository')
+        string(name: 'FRONTEND_REPO_URL', defaultValue: '', description: 'ECR URL for frontend repository')
+        string(name: 'BACKEND_URL', defaultValue: '', description: 'Public URL for the backend service (for frontend to connect to)')
+        string(name: 'ECS_CLUSTER_NAME', defaultValue: 'lightfeather-cluster', description: 'ECS Cluster name')
+        string(name: 'BACKEND_SERVICE_NAME', defaultValue: 'lightfeather-backend', description: 'ECS Backend service name')
+        string(name: 'FRONTEND_SERVICE_NAME', defaultValue: 'lightfeather-frontend', description: 'ECS Frontend service name')
+        string(name: 'DEPLOY_ENVIRONMENT', defaultValue: 'dev', description: 'Deployment environment (dev, test, prod)')
     }
     
     environment {
-        // These will be dynamically populated from Terraform outputs
+        // These will be dynamically populated from parameters
         ECR_BACKEND_REPO = "${params.BACKEND_REPO_URL}"
         ECR_FRONTEND_REPO = "${params.FRONTEND_REPO_URL}"
-        BACKEND_IMAGE = "${params.BACKEND_REPO_URL}:${env.BUILD_NUMBER}"
-        FRONTEND_IMAGE = "${params.FRONTEND_REPO_URL}:${env.BUILD_NUMBER}"
+        // Add environment to image tag for better tracking
+        BACKEND_IMAGE = "${params.BACKEND_REPO_URL}:${params.DEPLOY_ENVIRONMENT}-${env.BUILD_NUMBER}"
+        FRONTEND_IMAGE = "${params.FRONTEND_REPO_URL}:${params.DEPLOY_ENVIRONMENT}-${env.BUILD_NUMBER}"
         AWS_REGION = "us-east-1"
         BACKEND_URL = "${params.BACKEND_URL}"
     }
@@ -16,41 +26,51 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
+                // Checkout the GitHub repository containing both frontend and backend
                 checkout scm
             }
         }
         
         stage('Build Backend') {
             steps {
+                // Navigate to backend directory and build Docker image
                 dir('backend') {
                     sh "docker build -t ${BACKEND_IMAGE} ."
+                    sh "echo 'Backend image built: ${BACKEND_IMAGE}'"
                 }
             }
         }
         
         stage('Build Frontend') {
             steps {
+                // Navigate to frontend directory and build Docker image
+                // Inject backend URL as build argument for proper API configuration
                 dir('frontend') {
                     sh "docker build --build-arg API_URL=http://${BACKEND_URL}/ -t ${FRONTEND_IMAGE} ."
+                    sh "echo 'Frontend image built: ${FRONTEND_IMAGE}'"
                 }
             }
         }
         
         stage('Push to ECR') {
             steps {
+                // Authenticate and push images to ECR repositories
                 withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
                     sh "aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_BACKEND_REPO.split('/')[0]}"
                     sh "docker push ${BACKEND_IMAGE}"
                     sh "docker push ${FRONTEND_IMAGE}"
+                    sh "echo 'Images pushed to ECR successfully'"
                 }
             }
         }
         
-        stage('Deploy') {
+        stage('Deploy to ECS') {
             steps {
+                // Update ECS services to use the new images
                 withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
                     sh "aws ecs update-service --cluster ${params.ECS_CLUSTER_NAME} --service ${params.BACKEND_SERVICE_NAME} --force-new-deployment"
                     sh "aws ecs update-service --cluster ${params.ECS_CLUSTER_NAME} --service ${params.FRONTEND_SERVICE_NAME} --force-new-deployment"
+                    sh "echo 'ECS services updated successfully'"
                 }
             }
         }
@@ -58,8 +78,15 @@ pipeline {
     
     post {
         always {
-            // Clean up local Docker images to avoid filling up disk space
+            // Clean up Docker images to prevent disk space issues on agents
             sh "docker rmi ${BACKEND_IMAGE} ${FRONTEND_IMAGE} || true"
+            sh "echo 'Cleaned up Docker images'"
+        }
+        success {
+            echo "Pipeline completed successfully! App deployed to ${params.DEPLOY_ENVIRONMENT}"
+        }
+        failure {
+            echo "Pipeline failed! Check logs for details"
         }
     }
 }
