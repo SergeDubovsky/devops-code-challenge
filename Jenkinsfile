@@ -1,5 +1,5 @@
 pipeline {
-    agent docker  // Use any available agent instead of requiring 'docker' label
+    agent any  // Use any available agent instead of requiring 'docker' label
     
     // Define all parameters directly in the Jenkinsfile
     parameters {
