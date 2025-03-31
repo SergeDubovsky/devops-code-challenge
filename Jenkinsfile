@@ -56,24 +56,20 @@ pipeline {
         
         stage('Push to ECR') {
             steps {
-                // Authenticate and push images to ECR repositories
-                withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
-                    sh "aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_BACKEND_REPO.split('/')[0]}"
-                    sh "docker push ${BACKEND_IMAGE}"
-                    sh "docker push ${FRONTEND_IMAGE}"
-                    sh "echo 'Images pushed to ECR successfully'"
-                }
+                // Use EC2 instance role instead of explicit credentials
+                sh "aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_BACKEND_REPO.split('/')[0]}"
+                sh "docker push ${BACKEND_IMAGE}"
+                sh "docker push ${FRONTEND_IMAGE}"
+                sh "echo 'Images pushed to ECR successfully'"
             }
         }
         
         stage('Deploy to ECS') {
             steps {
-                // Update ECS services to use the new images
-                withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
-                    sh "aws ecs update-service --cluster ${params.ECS_CLUSTER_NAME} --service ${params.BACKEND_SERVICE_NAME} --force-new-deployment"
-                    sh "aws ecs update-service --cluster ${params.ECS_CLUSTER_NAME} --service ${params.FRONTEND_SERVICE_NAME} --force-new-deployment"
-                    sh "echo 'ECS services updated successfully'"
-                }
+                // Use EC2 instance role instead of explicit credentials
+                sh "aws ecs update-service --cluster ${params.ECS_CLUSTER_NAME} --service ${params.BACKEND_SERVICE_NAME} --force-new-deployment"
+                sh "aws ecs update-service --cluster ${params.ECS_CLUSTER_NAME} --service ${params.FRONTEND_SERVICE_NAME} --force-new-deployment"
+                sh "echo 'ECS services updated successfully'"
             }
         }
     }
