@@ -18,7 +18,7 @@ function App() {
       }
     }
     getId()
-  })
+  }, []); // Added empty dependency array to prevent infinite loop
 
   return (
     <div className="App">
