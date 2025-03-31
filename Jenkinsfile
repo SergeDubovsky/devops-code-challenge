@@ -12,6 +12,7 @@ pipeline {
         string(name: 'BACKEND_SERVICE_NAME', defaultValue: 'lightfeather-backend', description: 'ECS Backend service name')
         string(name: 'FRONTEND_SERVICE_NAME', defaultValue: 'lightfeather-frontend', description: 'ECS Frontend service name')
         string(name: 'DEPLOY_ENVIRONMENT', defaultValue: 'dev', description: 'Deployment environment (dev, test, prod)')
+        string(name: 'INFRASTRUCTURE_JOB', defaultValue: 'lightfeather-infrastructure', description: 'Infrastructure Jenkins job name')
     }
     
     environment {
@@ -26,6 +27,24 @@ pipeline {
     }
     
     stages {
+        stage('Get Infrastructure Info') {
+            steps {
+                // Copy outputs from the latest successful infrastructure build
+                copyArtifacts(
+                    projectName: params.INFRASTRUCTURE_JOB,
+                    selector: lastSuccessful()
+                )
+                
+                script {
+                    def outputs = readJSON file: "environments/${params.DEPLOY_ENVIRONMENT}/outputs.json"
+                    env.BACKEND_REPO_URL = outputs.backend_repository_url.value
+                    env.FRONTEND_REPO_URL = outputs.frontend_repository_url.value
+                    env.BACKEND_URL = outputs.backend_url.value
+                    env.ECS_CLUSTER_NAME = outputs.ecs_cluster_name.value
+                }
+            }
+        }
+        
         stage('Checkout') {
             steps {
                 // Checkout the GitHub repository containing both frontend and backend
