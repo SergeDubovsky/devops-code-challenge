@@ -48,7 +48,7 @@ pipeline {
                 // Navigate to frontend directory and build Docker image
                 // Inject backend URL as build argument for proper API configuration
                 dir('frontend') {
-                    sh "docker build --build-arg API_URL=http://${BACKEND_URL}/ -t ${FRONTEND_IMAGE} ."
+                    sh "docker build -t ${FRONTEND_IMAGE} --build-arg API_URL=${BACKEND_URL} ."
                     sh "echo 'Frontend image built: ${FRONTEND_IMAGE}'"
                 }
             }
